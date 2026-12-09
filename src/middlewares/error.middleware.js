@@ -14,6 +14,11 @@ export const errorHandler = (err, req, res, next) => {
         return res.status(400).json({ status: 'error', message: 'El body no es un JSON válido' });
     }
 
+    // Índice único de MongoDB (por ejemplo, dos registros simultáneos con el mismo email)
+    if (err.code === 11000) {
+        return res.status(409).json({ status: 'error', message: 'El recurso ya existe' });
+    }
+
     // Segunda barrera: validaciones del schema de Mongoose
     if (err.name === 'ValidationError' || err.name === 'CastError') {
         return res.status(400).json({ status: 'error', message: err.message });

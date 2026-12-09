@@ -23,10 +23,6 @@ describe('Pre-entrega 1: base del proyecto', () => {
         assert.deepEqual(res.body, { status: 'success', payload: [] });
     });
 
-    it('las rutas de sessions existen pero todavía no tienen lógica', async () => {
-        const res = await client.request('POST', '/api/sessions/register', {});
-        assert.equal(res.status, 501);
-    });
 
     it('una ruta inexistente responde 404', async () => {
         const res = await client.request('GET', '/api/no-existe');

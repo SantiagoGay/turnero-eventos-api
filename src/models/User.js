@@ -1,14 +1,16 @@
 import mongoose from 'mongoose';
 
-// Campos mínimos de un usuario. El registro, el hash de la contraseña y los roles
-// se implementan en las próximas entregas.
+export const USER_ROLES = ['user', 'organizer', 'admin'];
+
 const userSchema = new mongoose.Schema(
     {
         first_name: { type: String, required: true, trim: true },
         last_name: { type: String, required: true, trim: true },
+        // unique crea un índice único en MongoDB: segunda barrera contra emails duplicados
         email: { type: String, required: true, unique: true, trim: true, lowercase: true },
+        // Siempre el hash de bcrypt, nunca la contraseña en texto plano
         password: { type: String, required: true },
-        role: { type: String, enum: ['user', 'organizer', 'admin'], default: 'user' }
+        role: { type: String, enum: USER_ROLES, default: 'user' }
     },
     { timestamps: true }
 );

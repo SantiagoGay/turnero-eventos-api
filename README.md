@@ -26,7 +26,7 @@ Cada pre-entrega vive en su propia rama y cada rama parte de la anterior:
 | `pre-entrega-4` | Autenticación centralizada con Passport.js |
 | `pre-entrega-5` | Roles, matriz de permisos y autorización |
 
-**Esta rama: `pre-entrega-2`.**
+**Esta rama: `pre-entrega-3`.**
 
 ## Tecnologías
 
@@ -36,6 +36,8 @@ Cada pre-entrega vive en su propia rama y cada rama parte de la anterior:
 | Express 5 | Servidor HTTP, routers y middlewares; los errores de los controllers async llegan solos al manejador central |
 | MongoDB Atlas + Mongoose 9 | Persistencia |
 | bcrypt | Hash de contraseñas |
+| jsonwebtoken | Generación y verificación de JWT |
+| cookie-parser | Lectura de la cookie de sesión |
 | Zod 4 | Validación y normalización de los datos que llegan en el body |
 | dotenv | Variables de entorno |
 | node:test + mongodb-memory-server | Tests de punta a punta con una base en memoria |
@@ -46,7 +48,7 @@ Cada pre-entrega vive en su propia rama y cada rama parte de la anterior:
 git clone <url-del-repo>
 cd turnero-eventos-api
 npm install
-cp .env.example .env    # completar MONGO_URL
+cp .env.example .env    # completar MONGO_URL y JWT_SECRET
 npm run dev
 ```
 
@@ -59,9 +61,10 @@ Con el servidor levantado: `http://localhost:8080/api/health`.
 | `PORT` | No (default `8080`) | Puerto del servidor HTTP |
 | `NODE_ENV` | No (default `development`) | `development` o `production` |
 | `MONGO_URL` | Sí | URI de conexión a MongoDB Atlas |
-| `JWT_SECRET` | No en esta etapa | Secreto para firmar los JWT (se usa desde la pre-entrega 3) |
+| `JWT_SECRET` | Sí | Secreto para firmar los JWT. Nunca se escribe en el código |
+| `JWT_EXPIRES_IN` | No (default `1h`) | Vencimiento del JWT (`1h`, `30m`, `7d`) |
 
-El `.env` no se sube al repositorio (está en `.gitignore`); `.env.example` documenta las claves sin valores reales. Si falta `MONGO_URL` la app no arranca y avisa qué variable falta.
+El `.env` no se sube al repositorio (está en `.gitignore`); `.env.example` documenta las claves sin valores reales. Si falta `MONGO_URL` o `JWT_SECRET` la app no arranca y avisa qué variable falta.
 
 ## Scripts
 
@@ -77,7 +80,7 @@ El `.env` no se sube al repositorio (está en `.gitignore`); `.env.example` docu
 src/
 ├── app.js                  # configura Express (middlewares, rutas, errores); NO levanta el server
 ├── server.js               # conecta a MongoDB y levanta el servidor
-├── config/                 # variables de entorno y conexión a MongoDB
+├── config/                 # variables de entorno, conexión a MongoDB y opciones de la cookie de sesión
 ├── routes/                 # index.js monta health, events y sessions bajo /api
 ├── controllers/            # coordinan request/response
 ├── services/               # lógica de negocio
@@ -85,9 +88,9 @@ src/
 ├── dao/                    # único lugar donde se usan los modelos de Mongoose
 ├── dto/                    # user.dto.js: forma pública del usuario (sin password)
 ├── models/                 # User.js y Event.js
-├── middlewares/            # validación con Zod, errores centralizados y 404
-├── validations/            # schemas de Zod (registro de usuarios)
-└── utils/                  # hash.js (bcrypt reutilizable) y errores de negocio
+├── middlewares/            # auth.middleware.js (JWT de la cookie → req.user), validación con Zod, errores
+├── validations/            # schemas de Zod (registro y login)
+└── utils/                  # hash.js (bcrypt), jwt.js (firmar/verificar JWT) y errores de negocio
 tests/                      # tests de punta a punta
 ```
 
@@ -95,12 +98,26 @@ Flujo de una petición: `route → controller → service → repository → DAO
 
 ## Rutas disponibles
 
-| Método | Ruta | Descripción | Respuesta |
-|--------|------|-------------|-----------|
-| GET | `/api/health` | Estado del servidor | `200 { "status": "ok", "message": "Servidor activo" }` |
-| GET | `/api/events` | Lista los eventos | `200 { "status": "success", "payload": [] }` |
-| POST | `/api/sessions/register` | Registra un usuario con rol `user` | `201` con el usuario, sin `password` |
-| POST | `/api/sessions/login` | Login (estructura inicial, sin lógica) | `501` |
+| Método | Ruta | Acceso | Descripción |
+|--------|------|--------|-------------|
+| GET | `/api/health` | Público | Estado del servidor |
+| GET | `/api/events` | Público | Lista los eventos |
+| POST | `/api/sessions/register` | Público | Registra un usuario con rol `user` |
+| POST | `/api/sessions/login` | Público | Valida credenciales y guarda el JWT en la cookie `currentUser` |
+| GET | `/api/sessions/current` | Requiere sesión | Devuelve `{ id, email, role }` del usuario autenticado |
+| POST | `/api/sessions/logout` | Público | Borra la cookie de sesión |
+
+### `GET /api/health`
+
+```json
+200 { "status": "ok", "message": "Servidor activo" }
+```
+
+### `GET /api/events`
+
+```json
+200 { "status": "success", "payload": [] }
+```
 
 ## Registro de usuarios
 
@@ -152,5 +169,60 @@ curl -i -X POST http://localhost:8080/api/sessions/register \
 Repetir el mismo request devuelve `409`. En MongoDB Atlas (colección `users`) se ve que `password` es un hash `$2b$10$...` y no el texto original.
 
 `npm test` cubre automáticamente los seis casos de la consigna: registro exitoso, campos faltantes, email inválido, email duplicado, contraseña hasheada en la base y respuesta sin contraseña.
+
+## Login, sesión y logout
+
+### Flujo de autenticación
+
+1. `POST /api/sessions/login` busca al usuario por email y compara la contraseña con bcrypt.
+2. Si coinciden, el controller genera un JWT (`utils/jwt.js`) con `{ id, email, role }`, firmado con `JWT_SECRET` y con vencimiento `JWT_EXPIRES_IN`. La contraseña nunca va en el token.
+3. El token se guarda en la cookie `currentUser`: `httpOnly: true`, `sameSite: 'lax'`, `maxAge: 3600000` (1 hora) y `secure: true` sólo en producción.
+4. En cada petición a una ruta privada, `middlewares/auth.middleware.js` lee la cookie, verifica el JWT y deja `{ id, email, role }` en `req.user`. Sin cookie, o con un token manipulado o vencido, responde `401`.
+5. `POST /api/sessions/logout` borra la cookie: desde ese momento `/current` vuelve a responder `401`.
+
+### `POST /api/sessions/login`
+
+Request:
+
+```json
+{ "email": "ana@mail.com", "password": "Secreta123" }
+```
+
+| Caso | Código | Respuesta |
+|------|--------|-----------|
+| Credenciales correctas | 200 | `{ "status": "success", "message": "Login correcto" }` + cookie `currentUser` |
+| Email inexistente o contraseña incorrecta | 401 | `{ "status": "error", "message": "Credenciales inválidas" }` |
+| Falta `email` o `password` | 400 | `{ "status": "error", "message": "Faltan campos obligatorios" }` |
+
+El mensaje de `401` es siempre el mismo y la respuesta tarda lo mismo exista o no el email, para no revelar qué emails están registrados.
+
+### `GET /api/sessions/current`
+
+| Caso | Código | Respuesta |
+|------|--------|-----------|
+| Con cookie válida | 200 | `{ "status": "success", "payload": { "id": "665f2a...", "email": "ana@mail.com", "role": "user" } }` |
+| Sin cookie, token inválido o vencido | 401 | `{ "status": "error", "message": "No autenticado" }` |
+
+### `POST /api/sessions/logout`
+
+```json
+200 { "status": "success", "message": "Sesión cerrada" }
+```
+
+### Probar el flujo con curl
+
+`-c` guarda las cookies que manda el servidor y `-b` las envía, como haría un navegador:
+
+```bash
+curl -X POST http://localhost:8080/api/sessions/login -H "Content-Type: application/json" \
+  -d '{"email":"ana@mail.com","password":"Secreta123"}' -c cookies.txt
+curl http://localhost:8080/api/sessions/current -b cookies.txt
+curl -X POST http://localhost:8080/api/sessions/logout -b cookies.txt -c cookies.txt
+curl http://localhost:8080/api/sessions/current -b cookies.txt     # 401
+```
+
+En Postman o Insomnia la cookie se guarda y se reenvía sola después del login.
+
+`npm test` cubre los casos de la consigna: registro → login → `/current` → logout → `/current` con 401, login con email inexistente, login con contraseña incorrecta, `/current` sin cookie y `/current` con token manipulado o vencido.
 
 Errores: las rutas inexistentes responden `404` y un body JSON mal formado responde `400`, siempre con la forma `{ "status": "error", "message": "..." }`.

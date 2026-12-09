@@ -22,6 +22,13 @@ export class BadRequestError extends AppError {
     }
 }
 
+// No hay sesión válida (sin token, token inválido o vencido, credenciales incorrectas) → 401
+export class UnauthorizedError extends AppError {
+    constructor(message = 'No autenticado') {
+        super(message, 401);
+    }
+}
+
 // La operación choca con el estado actual de los datos → 409
 export class ConflictError extends AppError {
     constructor(message) {

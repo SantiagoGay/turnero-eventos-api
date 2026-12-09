@@ -21,3 +21,12 @@ export const registerSchema = z.object({
         .min(1, { error: MISSING_FIELDS_MESSAGE })
         .min(PASSWORD_MIN_LENGTH, { error: `La contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres` })
 });
+
+// POST /api/sessions/login: sólo se exige que lleguen ambos campos.
+// El formato no se valida aparte: un email inválido simplemente no coincide con ningún usuario.
+export const loginSchema = z.object({
+    email: requiredText('email').toLowerCase(),
+    password: z
+        .string({ error: MISSING_FIELDS_MESSAGE })
+        .min(1, { error: MISSING_FIELDS_MESSAGE })
+});

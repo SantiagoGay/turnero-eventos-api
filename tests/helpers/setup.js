@@ -6,6 +6,8 @@ import { MongoMemoryServer } from 'mongodb-memory-server-core';
 // Las variables se definen antes de importar la app (env.config valida al importarse)
 process.env.MONGO_URL ??= 'mongodb://placeholder/test';
 process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET ??= 'secreto-de-prueba';
+process.env.JWT_EXPIRES_IN ??= '1h';
 
 let mongo;
 let server;

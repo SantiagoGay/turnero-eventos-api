@@ -1,0 +1,35 @@
+{
+  "name": "turnero-eventos-api",
+  "version": "1.0.0",
+  "description": "API REST de turnos y eventos con cupo - Proyecto Programación Backend II (Coderhouse)",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "node",
+    "express",
+    "mongodb",
+    "mongoose",
+    "zod",
+    "eventos",
+    "turnos"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^11.5.0"
+  }
+}

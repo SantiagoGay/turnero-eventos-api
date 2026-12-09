@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 
-// Campos mínimos de un evento (clase, taller o turno con cupo).
-// En las próximas entregas se suma el organizador y las reglas de negocio.
+export const EVENT_STATUSES = ['draft', 'published', 'cancelled', 'finished'];
+
+// Evento: una clase, un taller o un turno grupal con fecha, lugar y cupo
 const eventSchema = new mongoose.Schema(
     {
         title: { type: String, required: true, trim: true },
@@ -11,11 +12,9 @@ const eventSchema = new mongoose.Schema(
         location: { type: String, required: true, trim: true },
         capacity: { type: Number, required: true, min: 1 },
         price: { type: Number, required: true, min: 0, default: 0 },
-        status: {
-            type: String,
-            enum: ['draft', 'published', 'cancelled', 'finished'],
-            default: 'draft'
-        }
+        status: { type: String, enum: EVENT_STATUSES, default: 'draft' },
+        // Referencia al usuario que creó el evento: define quién puede modificarlo
+        organizer: { type: mongoose.Schema.Types.ObjectId, ref: 'users', required: true, index: true }
     },
     { timestamps: true }
 );

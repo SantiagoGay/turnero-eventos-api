@@ -17,7 +17,7 @@ describe('Pre-entrega 1: base del proyecto', () => {
         assert.deepEqual(res.body, { status: 'ok', message: 'Servidor activo' });
     });
 
-    it('GET /api/events devuelve una lista vacía al inicio', async () => {
+    it('GET /api/events devuelve una lista vacía cuando no hay eventos publicados', async () => {
         const res = await client.request('GET', '/api/events');
         assert.equal(res.status, 200);
         assert.deepEqual(res.body, { status: 'success', payload: [] });

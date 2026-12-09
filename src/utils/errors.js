@@ -37,6 +37,13 @@ export class UnauthorizedError extends AppError {
     }
 }
 
+// Hay sesión, pero el rol o el usuario no tienen permiso para la acción → 403
+export class ForbiddenError extends AppError {
+    constructor(message = 'No tenés permisos para realizar esta acción') {
+        super(message, 403);
+    }
+}
+
 // La operación choca con el estado actual de los datos → 409
 export class ConflictError extends AppError {
     constructor(message) {

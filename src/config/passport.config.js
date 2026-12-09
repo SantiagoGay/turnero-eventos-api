@@ -4,9 +4,10 @@ import { Strategy as JwtStrategy, ExtractJwt } from 'passport-jwt';
 import config from './env.config.js';
 import { AUTH_COOKIE_NAME } from './auth.config.js';
 import { sessionsService } from '../services/sessions.service.js';
+import { usersService } from '../services/users.service.js';
 import { parseWith } from '../validations/parse.js';
 import { registerSchema, loginSchema } from '../validations/user.validation.js';
-import { UnauthorizedError } from '../utils/errors.js';
+import { UnauthorizedError, NotFoundError } from '../utils/errors.js';
 
 // Todas las estrategias de autenticación viven en este archivo. Para sumar un
 // proveedor externo (Google, GitHub, etc.) se agrega su estrategia a la lista
@@ -46,8 +47,10 @@ const loginStrategy = new LocalStrategy(localOptions, async (req, email, passwor
     }
 });
 
-// current: lee el JWT de la cookie currentUser, verifica la firma y el vencimiento
-// y deja { id, email, role } en req.user.
+// current: lee el JWT de la cookie currentUser, verifica la firma y el vencimiento,
+// confirma que el usuario siga existiendo y deja { id, email, role } en req.user.
+// El rol se toma de la base y no del token: si un admin cambia el rol de un usuario,
+// el cambio rige desde la siguiente petición, sin esperar a que el JWT venza.
 const cookieExtractor = (req) => req?.cookies?.[AUTH_COOKIE_NAME] ?? null;
 
 const currentStrategy = new JwtStrategy(
@@ -55,7 +58,16 @@ const currentStrategy = new JwtStrategy(
         jwtFromRequest: ExtractJwt.fromExtractors([cookieExtractor]),
         secretOrKey: config.jwtSecret
     },
-    (payload, done) => done(null, { id: payload.id, email: payload.email, role: payload.role })
+    async (payload, done) => {
+        try {
+            const user = await usersService.getUserById(payload.id);
+            return done(null, { id: String(user._id), email: user.email, role: user.role });
+        } catch (error) {
+            // Token válido de un usuario que ya no existe → sin sesión (401)
+            if (error instanceof NotFoundError) return done(null, false);
+            return done(error);
+        }
+    }
 );
 
 const strategies = {

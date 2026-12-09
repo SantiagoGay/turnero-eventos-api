@@ -11,6 +11,15 @@ class UsersDao {
         return await UserModel.findById(id).lean();
     }
 
+    async getAll() {
+        return await UserModel.find().sort({ createdAt: 1 }).lean();
+    }
+
+    async update(id, updateData) {
+        if (!mongoose.isValidObjectId(id)) return null;
+        return await UserModel.findByIdAndUpdate(id, updateData, { new: true, runValidators: true }).lean();
+    }
+
     async create(userData) {
         const created = await UserModel.create(userData);
         return created.toObject();

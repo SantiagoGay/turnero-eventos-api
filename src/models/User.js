@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
-
-export const USER_ROLES = ['user', 'organizer', 'admin'];
+import { ALL_ROLES, ROLES } from '../config/roles.config.js';
 
 const userSchema = new mongoose.Schema(
     {
@@ -10,7 +9,7 @@ const userSchema = new mongoose.Schema(
         email: { type: String, required: true, unique: true, trim: true, lowercase: true },
         // Siempre el hash de bcrypt, nunca la contraseña en texto plano
         password: { type: String, required: true },
-        role: { type: String, enum: USER_ROLES, default: 'user' }
+        role: { type: String, enum: ALL_ROLES, default: ROLES.USER }
     },
     { timestamps: true }
 );

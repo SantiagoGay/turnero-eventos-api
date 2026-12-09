@@ -7,8 +7,24 @@ class EventsRepository {
         this.dao = dao;
     }
 
-    async getAll(filters = {}) {
-        return await this.dao.getAll(filters);
+    async getPublished() {
+        return await this.dao.getAll({ status: 'published' });
+    }
+
+    async getByOrganizer(organizerId) {
+        return await this.dao.getAll({ organizer: organizerId });
+    }
+
+    async getById(id) {
+        return await this.dao.getById(id);
+    }
+
+    async create(eventData) {
+        return await this.dao.create(eventData);
+    }
+
+    async update(id, eventData) {
+        return await this.dao.update(id, eventData);
     }
 }
 

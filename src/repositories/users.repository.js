@@ -13,6 +13,14 @@ class UsersRepository {
         return await this.dao.getById(id);
     }
 
+    async getAll() {
+        return await this.dao.getAll();
+    }
+
+    async update(id, userData) {
+        return await this.dao.update(id, userData);
+    }
+
     async create(userData) {
         return await this.dao.create(userData);
     }

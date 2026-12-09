@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { requiredText, MISSING_FIELDS_MESSAGE } from './common.validation.js';
+import { ALL_ROLES } from '../config/roles.config.js';
 
 export const PASSWORD_MIN_LENGTH = 8;
 
@@ -29,4 +30,9 @@ export const loginSchema = z.object({
     password: z
         .string({ error: MISSING_FIELDS_MESSAGE })
         .min(1, { error: MISSING_FIELDS_MESSAGE })
+});
+
+// PATCH /api/users/:uid/role (sólo admin)
+export const changeRoleSchema = z.object({
+    role: z.enum(ALL_ROLES, { error: `role debe ser uno de: ${ALL_ROLES.join(', ')}` })
 });

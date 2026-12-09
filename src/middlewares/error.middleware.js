@@ -6,7 +6,9 @@ import { AppError } from '../utils/errors.js';
 export const errorHandler = (err, req, res, next) => {
     // Errores de negocio lanzados por los services
     if (err instanceof AppError) {
-        return res.status(err.statusCode).json({ status: 'error', message: err.message });
+        const body = { status: 'error', message: err.message };
+        if (err.errors?.length) body.errors = err.errors;
+        return res.status(err.statusCode).json(body);
     }
 
     // Body con JSON mal formado (express.json)

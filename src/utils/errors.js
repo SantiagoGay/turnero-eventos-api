@@ -22,6 +22,14 @@ export class BadRequestError extends AppError {
     }
 }
 
+// Datos inválidos con el detalle de cada campo (lo usa la validación con Zod) → 400
+export class ValidationError extends BadRequestError {
+    constructor(message, errors = []) {
+        super(message);
+        this.errors = errors;
+    }
+}
+
 // No hay sesión válida (sin token, token inválido o vencido, credenciales incorrectas) → 401
 export class UnauthorizedError extends AppError {
     constructor(message = 'No autenticado') {

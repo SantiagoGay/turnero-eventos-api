@@ -26,7 +26,7 @@ Cada pre-entrega vive en su propia rama y cada rama parte de la anterior:
 | `pre-entrega-4` | Autenticación centralizada con Passport.js |
 | `pre-entrega-5` | Roles, matriz de permisos y autorización |
 
-**Esta rama: `pre-entrega-3`.**
+**Esta rama: `pre-entrega-4`.**
 
 ## Tecnologías
 
@@ -38,6 +38,7 @@ Cada pre-entrega vive en su propia rama y cada rama parte de la anterior:
 | bcrypt | Hash de contraseñas |
 | jsonwebtoken | Generación y verificación de JWT |
 | cookie-parser | Lectura de la cookie de sesión |
+| Passport.js (`passport-local`, `passport-jwt`) | Estrategias de autenticación `register`, `login` y `current` |
 | Zod 4 | Validación y normalización de los datos que llegan en el body |
 | dotenv | Variables de entorno |
 | node:test + mongodb-memory-server | Tests de punta a punta con una base en memoria |
@@ -80,7 +81,7 @@ El `.env` no se sube al repositorio (está en `.gitignore`); `.env.example` docu
 src/
 ├── app.js                  # configura Express (middlewares, rutas, errores); NO levanta el server
 ├── server.js               # conecta a MongoDB y levanta el servidor
-├── config/                 # variables de entorno, conexión a MongoDB y opciones de la cookie de sesión
+├── config/                 # variables de entorno, MongoDB, cookie de sesión y passport.config.js (estrategias)
 ├── routes/                 # index.js monta health, events y sessions bajo /api
 ├── controllers/            # coordinan request/response
 ├── services/               # lógica de negocio
@@ -88,9 +89,9 @@ src/
 ├── dao/                    # único lugar donde se usan los modelos de Mongoose
 ├── dto/                    # user.dto.js: forma pública del usuario (sin password)
 ├── models/                 # User.js y Event.js
-├── middlewares/            # auth.middleware.js (JWT de la cookie → req.user), validación con Zod, errores
-├── validations/            # schemas de Zod (registro y login)
-└── utils/                  # hash.js (bcrypt), jwt.js (firmar/verificar JWT) y errores de negocio
+├── middlewares/            # passport.middleware.js (passportCall), auth.middleware.js (estrategia current), errores
+├── validations/            # schemas de Zod (registro y login) y parseWith
+└── utils/                  # hash.js (bcrypt), jwt.js (firmar JWT) y errores de negocio
 tests/                      # tests de punta a punta
 ```
 
@@ -132,7 +133,7 @@ Flujo de una petición: `route → controller → service → repository → DAO
 
 Cualquier otro campo se descarta. En particular, **el `role` no se puede elegir en el registro público**: todos los usuarios se crean con rol `user`.
 
-Flujo: `sessions.router` (valida con Zod) → `sessions.controller` → `sessions.service` (verifica email único y hashea con `utils/hash.js`) → `users.repository` → `users.dao` → modelo `User`. La respuesta pasa por `dto/user.dto.js`, que nunca incluye la contraseña.
+Flujo: `sessions.router` → estrategia `register` de Passport (valida con Zod) → `sessions.service` (verifica email único y hashea con `utils/hash.js`) → `users.repository` → `users.dao` → modelo `User`. El controller responde con `dto/user.dto.js`, que nunca incluye la contraseña.
 
 Request:
 
@@ -170,14 +171,34 @@ Repetir el mismo request devuelve `409`. En MongoDB Atlas (colección `users`) s
 
 `npm test` cubre automáticamente los seis casos de la consigna: registro exitoso, campos faltantes, email inválido, email duplicado, contraseña hasheada en la base y respuesta sin contraseña.
 
+## Autenticación con Passport.js
+
+Toda la autenticación pasa por estrategias de Passport, definidas en `src/config/passport.config.js`. `app.js` sólo llama a `initializePassport()` y a `passport.initialize()`; no se usan sesiones de servidor (`session: false`): la sesión vive en el JWT de la cookie.
+
+| Estrategia | Tipo | Ruta | Qué hace |
+|------------|------|------|----------|
+| `register` | `passport-local` | `POST /api/sessions/register` | Valida y normaliza los datos (Zod), rechaza emails duplicados, hashea la contraseña con bcrypt y crea el usuario con rol `user` (el `role` del body se descarta) |
+| `login` | `passport-local` | `POST /api/sessions/login` | Busca el usuario por email y compara la contraseña con bcrypt. Ante cualquier fallo, `Credenciales inválidas` |
+| `current` | `passport-jwt` | `GET /api/sessions/current` | Lee el JWT de la cookie `currentUser`, verifica firma y vencimiento y deja `{ id, email, role }` en `req.user` |
+
+- Las estrategias **sólo autentican**: el JWT y la cookie los genera el controller de login.
+- Las rutas quedan limpias: `router.post('/login', passportCall('login'), login)`.
+- `middlewares/passport.middleware.js` (`passportCall`) ejecuta la estrategia con un callback propio para responder siempre JSON con el formato de la API (`400`, `401`, `409`) en lugar del texto plano que Passport envía por defecto.
+- `POST /api/sessions/logout` no pasa por Passport: sólo borra la cookie.
+- El contrato externo es el mismo que en la pre-entrega 3: mismas rutas, mismos códigos y mismas respuestas.
+
+### Preparado para providers externos
+
+`passport.config.js` registra las estrategias desde un objeto `strategies`. Para sumar Google, GitHub u otro provider se instala su estrategia (por ejemplo `passport-google-oauth20`), se agrega una entrada a ese objeto y se crea su ruta en `sessions.router.js`. `app.js` no se toca.
+
 ## Login, sesión y logout
 
 ### Flujo de autenticación
 
 1. `POST /api/sessions/login` busca al usuario por email y compara la contraseña con bcrypt.
-2. Si coinciden, el controller genera un JWT (`utils/jwt.js`) con `{ id, email, role }`, firmado con `JWT_SECRET` y con vencimiento `JWT_EXPIRES_IN`. La contraseña nunca va en el token.
+2. Si coinciden (estrategia `login`), el controller genera un JWT (`utils/jwt.js`) con `{ id, email, role }`, firmado con `JWT_SECRET` y con vencimiento `JWT_EXPIRES_IN`. La contraseña nunca va en el token.
 3. El token se guarda en la cookie `currentUser`: `httpOnly: true`, `sameSite: 'lax'`, `maxAge: 3600000` (1 hora) y `secure: true` sólo en producción.
-4. En cada petición a una ruta privada, `middlewares/auth.middleware.js` lee la cookie, verifica el JWT y deja `{ id, email, role }` en `req.user`. Sin cookie, o con un token manipulado o vencido, responde `401`.
+4. En cada petición a una ruta privada, `middlewares/auth.middleware.js` (estrategia `current`) lee la cookie, verifica el JWT y deja `{ id, email, role }` en `req.user`. Sin cookie, o con un token manipulado o vencido, responde `401`.
 5. `POST /api/sessions/logout` borra la cookie: desde ese momento `/current` vuelve a responder `401`.
 
 ### `POST /api/sessions/login`

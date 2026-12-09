@@ -53,10 +53,21 @@ describe('POST /api/sessions/register', () => {
     it('responde 400 si faltan campos obligatorios', async () => {
         const res = await register({ email: 'ana@mail.com' });
         assert.equal(res.status, 400);
-        assert.equal(res.body.status, 'error');
+        assert.deepEqual(res.body, { status: 'error', message: 'Faltan campos obligatorios' });
+    });
+
+    it('responde 400 y detalla los campos si faltan nombre y apellido', async () => {
+        const res = await register({ email: 'ana@mail.com', password: 'Secreta123' });
+        assert.equal(res.status, 400);
         assert.equal(res.body.message, 'Faltan campos obligatorios');
         const fields = res.body.errors.map((e) => e.field).sort();
-        assert.deepEqual(fields, ['first_name', 'last_name', 'password']);
+        assert.deepEqual(fields, ['first_name', 'last_name']);
+    });
+
+    it('responde 400 si el body está vacío', async () => {
+        const res = await client.request('POST', '/api/sessions/register');
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'Faltan campos obligatorios');
     });
 
     it('responde 400 si un campo obligatorio viene vacío', async () => {
